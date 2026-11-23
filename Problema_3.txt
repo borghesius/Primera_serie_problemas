@@ -1,0 +1,66 @@
+"""
+El código estudia la presencia de simetría PH en dos modelos:
+- Cadena cerrada con un número impar de nodos.
+- Matriz de salto aleatoria.
+
+Para ello, se calculan los autovalores del hamiltoniano y el estado fundamental.
+"""
+
+import numpy as np
+
+
+# Cálculo de los autovalores y el estado fundamental de la matriz H
+
+def energias_GS(H):
+
+  autovalores, autovectores = np.linalg.eig(H)
+
+  idx = np.argsort(autovalores)
+
+  autovalores = autovalores[idx]
+  autovectores = autovectores[:, idx]
+
+  return autovalores, autovectores[:,0]
+
+
+# Anillo con un número impar de nodos
+
+J = 1.0
+N = 7
+
+H = np.zeros((N, N))
+
+for i in range(N):
+    j = (i + 1) % N
+
+    H[i, j] = -J
+    H[j, i] = -J
+
+autovalores, autovector = energias_GS(H)
+
+print("Autovalores anillos con N = 7:")
+print(autovalores)
+
+print("GS:")
+print(autovector)
+
+
+# Matriz de salto aleatoria
+
+H = np.zeros((N, N))
+
+for i in range(N):
+    for j in np.arange(i, N, 1):
+
+      J = np.random.uniform(0, 1)
+
+      H[i, j] = -J
+      H[j, i] = -J
+
+autovalores, autovector = energias_GS(H)
+
+print("Autovalores matriz de salto aleatoria:")
+print(autovalores)
+
+print("GS:")
+print(autovector)

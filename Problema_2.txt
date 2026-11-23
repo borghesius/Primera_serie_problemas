@@ -1,0 +1,266 @@
+"""
+Código que estudia el modelo de Ising en 1D para una cadena cerrada.
+
+El hamiltoniano que define el modelo es:
+
+H = - sum_{i=1}^{N-1} sigma_i^z sigma_{i+1}^z - gamma * sum_{i=1}^{N} sigma_i^x
+
+El modelo estudia la influencia del parámetro gamma, y consiguientemente, 
+la relación de intensidad relativa entre los operadores sigma_i^z sigma_{i+1}^z
+y sum_{i=1}^{N} sigma_i^x. El paso de la región en que domina un operador a 
+aquella en la que domina el otro da lugar a una transición de fase. Los parámetros
+utilizados para describir este proceso son:
+- Parametrización media en X e Y.
+- Correlación media en X e Y.
+- Entropía de entrelazamiento.
+- Gap energético.
+"""
+
+import numpy as np
+import matplotlib.pyplot as plt
+from itertools import combinations
+from functools import reduce
+
+######################
+# Definición funciones
+######################
+
+def sigma_x():
+  return np.array([[0,1],[1,0]])
+
+def sigma_z():
+  return np.array([[1,0],[0,-1]])
+
+
+# Función que crea un operador que actúa en la posición i del sistema N
+
+def construir_operador(matriz, i, N):
+
+  operadores = [np.eye(2) for _ in range(N)]
+
+  operadores[i] = matriz
+
+  resultado = operadores[0]
+
+  for op in operadores[1:]:
+    resultado = np.kron(resultado, op)
+
+  return resultado
+
+
+# Función que crea dos operadores que actúan en i y j del sistema N
+
+def construir_operador_dos(matriz, i, j, N):
+
+  j = j % N
+
+  operadores = [np.eye(2) for _ in range(N)]
+
+  operadores[i] = matriz
+  operadores[j] = matriz
+
+  resultado = operadores[0]
+
+  for op in operadores[1:]:
+    resultado = np.kron(resultado, op)
+
+  return resultado
+
+
+# Media de los operadores sigma x
+
+def sum_sigma_X(N):
+
+  resultado = np.zeros((2**N, 2**N))
+
+  for i in range(N):
+    resultado += construir_operador(sigma_x(), i, N)
+
+  return resultado
+
+
+# Media de los operadores sigma z
+
+def sum_sigma_Z(N):
+
+  resultado = np.zeros((2**N, 2**N))
+
+  for i in range(N):
+    resultado += construir_operador(sigma_z(), i, N)
+
+  return resultado
+
+
+# Media de los operadores sigma z * sigma z
+
+def sum_sigma_ZZ(N):
+
+  resultado = np.zeros((2**N, 2**N))
+
+  for i in range(N):
+    resultado += construir_operador_dos(sigma_z(), i, i + 1, N)
+
+  return resultado
+
+
+# Hamiltoniano
+
+def hamiltoniano(gamma, N):
+
+  H = - sum_sigma_ZZ(N) - gamma * sum_sigma_X(N)
+
+  return H
+
+
+# Energía y función de onda del estado n
+
+def estado_N(H, n):
+
+  autovalores, autovectores = np.linalg.eig(H)
+
+  idx = np.argsort(autovalores)
+
+  autovalores = autovalores[idx]
+  autovectores = autovectores[:, idx]
+
+  return autovalores[n], autovectores[:,n]
+
+
+# Cálculo magnetización media
+
+def magnetizacion_X(H, matriz_X, N):
+
+  energia, GS = estado_N(H, 0)
+
+  return np.vdot(GS, matriz_X @ GS).real / N
+
+def magnetizacion_Z(H, matriz_Z, N):
+
+    energia, GS = estado_N(H, 0)
+
+    return np.vdot(GS, matriz_Z @ GS).real / N
+
+
+# Cálculo correlaciones media
+
+def sum_correlacion(N, matriz):
+
+  resultado = np.zeros((2**N, 2**N))
+
+  for i, j in combinations(range(N), 2):
+    resultado += construir_operador_dos(matriz, i, j, N)
+
+  return resultado
+
+
+# Cálculo correlación eje X
+
+def correlacion_X(H, N):
+
+  energia, GS = estado_N(H, 0)
+
+  correlacion = sum_correlacion(N, sigma_x())
+
+  return np.vdot(GS, correlacion @ GS).real * 2 / (N * (N - 1))
+
+
+# Cálculo correlación eje Z
+
+def correlacion_Z(H, N):
+
+    energia, GS = estado_N(H, 0)
+
+    correlacion = sum_correlacion(N, sigma_z())
+
+    return np.vdot(GS, correlacion @ GS).real * 2 / (N * (N - 1))
+
+
+# Entropía de entrelazamiento
+
+def entrelazamiento(H, N):
+
+  energia, GS = estado_N(H, 0)
+  rho_GS = np.outer(GS, GS.conj())
+
+  dim = 2**(N // 2)
+  rho_redim = rho_GS.reshape(dim, dim, dim, dim)
+  rho_GS_reducida = np.trace(rho_redim, axis1=0, axis2=2)
+
+  autovalores = np.linalg.eigvalsh(rho_GS_reducida)
+
+  autovalores = autovalores[autovalores > 1e-12]
+
+  entropia = -np.sum(autovalores * np.log2(autovalores))
+
+  return entropia
+
+
+######################
+# Resolución ejercicio
+######################
+
+N = 8
+
+diccionario = {
+    "gap energético": [],
+    "Magnetización media en X": [],
+    "Magnetización media en Z": [],
+    "Correlación media spin_x-spin_x": [],
+    "Correlacion media spin_z-spin_z": [],
+    "Entropía de entrelazamiento": []}
+
+S_X = sum_sigma_X(N)
+S_Z = sum_sigma_Z(N)
+S_ZZ = sum_sigma_ZZ(N)
+
+# Lista de valores gamma recorridos
+
+gammas = np.arange(0, 3.05, 0.025)
+
+for gamma in gammas:
+  H = hamiltoniano(gamma, N)
+
+  energia_GS, autoestado_GS = estado_N(H, 0)
+  energia_1, autoestado_1 = estado_N(H, 1)
+
+  gap = (energia_1 - energia_GS).real
+
+  M_x = magnetizacion_X(H, S_X, N)
+  M_z = magnetizacion_Z(H, S_Z, N)
+
+  Cor_x = correlacion_X(H, N)
+  Cor_z = correlacion_Z(H, N)
+
+  EE = entrelazamiento(H, N)
+
+  diccionario["gap energético"].append(gap)
+  diccionario["Magnetización media en X"].append(M_x)
+  diccionario["Magnetización media en Z"].append(M_z)
+  diccionario["Correlación media spin_x-spin_x"].append(Cor_x)
+  diccionario["Correlacion media spin_z-spin_z"].append(Cor_z)
+  diccionario["Entropía de entrelazamiento"].append(EE)
+
+
+grupos = {
+  "Magnetización media": [
+        "Magnetización media en X",
+        "Magnetización media en Z",],
+  "Correlación media": [
+        "Correlación media spin_x-spin_x",
+        "Correlacion media spin_z-spin_z",],
+  "Gap energético": ["gap energético"],
+  "Entropía de entrelazamiento": ["Entropía de entrelazamiento"],
+}
+
+for titulo, claves in grupos.items():
+  plt.figure()
+
+  for clave in claves:
+    plt.plot(gammas, diccionario[clave], "x-", label=clave)
+
+  plt.xlabel(r"$\gamma$")
+  plt.ylabel(titulo)
+  plt.title(f"{titulo} en función de $\\gamma$")
+  plt.legend()
+  plt.grid(True)
+  plt.show()
