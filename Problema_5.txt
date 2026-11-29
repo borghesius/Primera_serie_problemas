@@ -1,0 +1,152 @@
+import random
+import math
+import numpy as np
+import matplotlib.pyplot as plt
+
+"""
+El código estudia la distribución de posición de una partícula en un potencial
+cuadrático en 1D mediante el método de Monte Carlo de integrales de camino.
+Se compara el resultado obtenido con la solución exacta.
+
+El código está inspirado en el que se ofrece en:
+https://courses.physics.ucsd.edu/2016/Spring/physics142/Labs/FinalProjects/LJproject/topic5-lec5.pdf
+"""
+
+# Función que reproduce una iteración del método de Monte Carlo
+def PIMC(x, delta, epsilon, N):
+
+  i = random.randrange(N)
+
+  # Condiciones periódicas
+  anterior_i = (i - 1) % N
+  siguiente_i = (i + 1) % N
+
+  # Alteración aleatoria de un nodo
+  xi_nuevo = x[i] + random.uniform(-delta, delta)
+
+  # Variación de la acción
+  delta_S = (epsilon * 0.5 * m * omega**2 * (xi_nuevo**2 - x[i]**2)
+        + m / (2 * epsilon) * (
+            (x[siguiente_i] - xi_nuevo)**2
+            + (xi_nuevo - x[anterior_i])**2
+            - (x[siguiente_i] - x[i])**2
+            - (x[i] - x[anterior_i])**2))
+
+  # Probabilidad de la alteración introducida en el sistema
+  rho = math.exp(-delta_S)
+
+  tasa_paso = random.random()
+
+  # Comprobación aceptación alteración
+  if tasa_paso < rho:
+    x_nuevo = x.copy()
+    x_nuevo[i] = xi_nuevo
+
+    return x_nuevo, xi_nuevo
+
+  else:
+
+    xi_nuevo = x[i]
+
+    return x, xi_nuevo
+
+
+# Función que introduce un movimiento global en todos los nodos según
+#el método de Monte-Carlo. Se evita que la funcion se quede en una región
+
+def movimiento_global(x, epsilon, N):
+
+  c = random.uniform(-0.1, 0.1)
+
+  delta_S = (epsilon * 0.5 * m * omega**2
+               * np.sum((x + c)**2 - x**2))
+
+  if delta_S < 0 or random.random() < math.exp(-delta_S):
+    x = x + c
+
+  return x
+
+
+############
+# SIMULACIÓN
+############
+
+m = 1
+omega = 1
+
+beta = [1, 2, 3, 5, 10, 20, 30]
+epsilon = 0.1
+
+pasos = 200000
+delta = 0.1
+
+x_max = 4
+
+resultados = {}
+
+for b in beta:
+
+  N = int(b / epsilon)
+
+  # Definición cadena inicial de modo aleatorio
+  x = np.random.uniform(-x_max, x_max, N)
+
+  # Termalización del sistema
+  termalizacion = pasos
+
+  for i in range(termalizacion):
+    for j in range(N):
+      x, x_nuevo = PIMC(x, delta, epsilon, N)
+
+    x = movimiento_global(x, epsilon, N)
+
+  lista_x = []
+
+  # Simulación de Monte Carlo para un número de pasos definido por la variables pasos.
+  for i in range(pasos):
+    # En cada bucle se introducen N alteraciones, tantas como nodos de la cadena
+    for j in range(N):
+
+      x, x_nuevo = PIMC(x, delta, epsilon, N)
+
+    x = movimiento_global(x, epsilon, N)
+
+    if i % 5 == 0:
+
+      lista_x.extend(x.copy())
+
+  resultados[b] = np.array(lista_x)
+
+# Solución exacta
+
+valores_x = np.linspace(-4, 4, 500)
+
+psi0_cuadrado = np.sqrt(m * omega / np.pi) * np.exp(-m * omega * valores_x**2)
+
+
+for b in beta:
+
+    plt.figure()
+
+    plt.hist(resultados[b], bins=100, range=(-x_max, x_max), density=True, alpha= 0.5,
+             label="PIMC")
+
+    plt.plot(valores_x, psi0_cuadrado, linewidth=2,
+        label=r"$|\psi_0(x)|^2$")
+
+    plt.xlabel("x")
+    plt.ylabel("P(x)")
+
+    plt.title(f"Distribucion de posiciones: beta = {b}")
+
+    plt.legend()
+    plt.grid(alpha=0.3)
+
+    plt.show()
+
+for b in beta:
+
+    varianza_pimc = np.mean(resultados[b]**2)
+
+    print(f"Beta = {b}")
+    print(f"Varianza PIMC = {varianza_pimc:.5f}")
