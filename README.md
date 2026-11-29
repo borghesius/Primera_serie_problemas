@@ -6,3 +6,4 @@ El código este escrito en python. Las librerías utilizadas son:
 - itertools
 - matplotlib.pyplot
 - functools
+- math
